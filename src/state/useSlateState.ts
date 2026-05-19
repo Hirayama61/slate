@@ -10,13 +10,28 @@ import {
 import { KANJI_DIGITS } from '../coords'
 import { cloneLayers, popRedo, popUndo, pushHistory as pushHist } from '../history'
 import type { Command, Dir } from '../key-engine/types'
+import {
+  type PersistenceAdapter,
+  createLocalStorageAdapter,
+  debounce,
+} from '../persistence'
 import { freshLayer } from './freshLayer'
 import { createKeyHandler } from './keydispatch'
 import type { AppState, Layer } from './types'
 
-export function useSlateState() {
-  const [layers, setLayers] = useState<Layer[]>(() => [freshLayer('main')])
-  const [activeIdx, setActiveIdx] = useState(0)
+// 永続化は app.jsx に無い新規機能(03 §11 永続化 / docs/04 §9 /
+// README L411-413 `{layers,activeIdx}` + L256 zoom)。adapter を差し替え
+// 可能にし、M8 で Tauri FS `.slate.json` 実装へ置換できる(既定は Web の
+// localStorage)。テストからの注入用に引数化。
+export function useSlateState(
+  adapter: PersistenceAdapter = createLocalStorageAdapter(),
+) {
+  const restored = useRef(adapter.load()).current
+
+  const [layers, setLayers] = useState<Layer[]>(
+    () => restored?.layers ?? [freshLayer('main')],
+  )
+  const [activeIdx, setActiveIdx] = useState(restored?.activeIdx ?? 0)
   const [cursor, setCursor] = useState({ col: 4, row: 4 })
   const [mode, setMode] = useState<AppState['mode']>('NORMAL')
   const [editBuffer, setEditBuffer] = useState('')
@@ -34,7 +49,7 @@ export function useSlateState() {
 
   const [showHelp, setShowHelp] = useState(false)
   const [showExport, setShowExport] = useState(false)
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useState(restored?.zoom ?? 1)
   const [message, setMessage] = useState('press ? for help')
 
   const stateRef = useRef<AppState>(null as unknown as AppState)
@@ -479,6 +494,19 @@ export function useSlateState() {
     dispatch,
     flashMsg,
   ])
+
+  // 全 mutation 後 debounce ~300ms で自動保存(03 §11 / docs/04 §9)。
+  // 永続対象は layers/activeIdx/zoom のみ。debounce タイマを render 跨ぎで
+  // 維持するため ref で保持。effect cleanup で flush すると mutation 毎に
+  // 即時保存されデバウンスが無効化されるため、flush は unmount 時のみ。
+  const saveRef = useRef(debounce(adapter.save.bind(adapter), 300))
+  useEffect(() => {
+    saveRef.current({ layers, activeIdx, zoom })
+  }, [layers, activeIdx, zoom])
+  useEffect(() => {
+    const save = saveRef.current
+    return () => save.flush()
+  }, [])
 
   const submitCmd = useCallback(() => {
     const cur = stateRef.current

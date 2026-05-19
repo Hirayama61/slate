@@ -13,6 +13,7 @@ import { useSlateState } from './useSlateState'
 
 beforeEach(() => {
   vi.useFakeTimers()
+  window.localStorage.clear()
 })
 afterEach(() => {
   cleanup()

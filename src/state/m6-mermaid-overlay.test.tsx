@@ -6,6 +6,7 @@ import { exportMermaid } from '../mermaid'
 
 beforeEach(() => {
   vi.useFakeTimers()
+  window.localStorage.clear()
 })
 afterEach(() => {
   cleanup()
