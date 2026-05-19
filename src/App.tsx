@@ -2,7 +2,9 @@ import {
   Board,
   CheatSheet,
   CmdBar,
+  ExportOverlay,
   FocusEditor,
+  HelpOverlay,
   LayersPanel,
   Minimap,
   StatusBar,
@@ -79,6 +81,14 @@ export default function App() {
           zoom={s.zoom}
         />
       </div>
+
+      {s.showHelp && <HelpOverlay onClose={() => s.setShowHelp(false)} />}
+      {s.showExport && (
+        <ExportOverlay
+          layer={activeLayer}
+          onClose={() => s.setShowExport(false)}
+        />
+      )}
     </div>
   )
 }
