@@ -2,6 +2,7 @@ import {
   Board,
   CheatSheet,
   CmdBar,
+  FocusEditor,
   LayersPanel,
   Minimap,
   StatusBar,
@@ -40,6 +41,14 @@ export default function App() {
               searchMatches={s.searchMatches}
               searchIdx={s.searchIdx}
             />
+            {s.mode === 'INSERT' && (
+              <FocusEditor
+                coord={cursorCoord}
+                value={s.editBuffer}
+                onChange={s.setEditBuffer}
+                onExit={s.exitInsert}
+              />
+            )}
           </div>
           <CmdBar
             mode={s.mode}
