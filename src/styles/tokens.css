@@ -1,0 +1,26 @@
+/* ─────────────────────────────────────────────────────────────
+   Shogi-Notes — terminal/Vim dark aesthetic
+   Gruvbox-inspired palette, JetBrains Mono / SF Mono
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --bg0: #1a1b1a;            /* deepest */
+  --bg1: #1f2120;            /* panels */
+  --bg2: #282a28;            /* raised */
+  --bg3: #32352f;            /* hover/grid lines bright */
+  --line: #2c2e2b;           /* default grid line */
+  --fg0: #e8e1c5;            /* main text */
+  --fg1: #c4bb91;            /* secondary */
+  --fg2: #847d62;            /* dim labels */
+  --fg3: #4f4d3f;            /* very dim */
+
+  --green:  #a9b665;
+  --yellow: #d8a657;
+  --orange: #e78a4e;
+  --red:    #ea6962;
+  --blue:   #7daea3;
+  --aqua:   #89b482;
+  --purple: #d3869b;
+
+  --mono: ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
