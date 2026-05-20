@@ -87,17 +87,18 @@ export function Board({
       </defs>
       {arrows.map((a, i) => {
         const d = DIR[a.dir]
-        const x1 = a.fromCol * CP + CP / 2
-        const y1 = a.fromRow * CP + CP / 2
-        // 矢じりが行き先升の縁に乗るよう、to 升中心の手前で止める(zoom 連動)。
-        const inset = CP * 0.085
-        const reach = CP - CP * 0.17
+        const cx = a.fromCol * CP + CP / 2
+        const cy = a.fromRow * CP + CP / 2
         const ux = d.dc
         const uy = d.dr
-        const sx = x1 + ux * inset
-        const sy = y1 + uy * inset
-        const ex = x1 + ux * (inset + reach)
-        const ey = y1 + uy * (inset + reach)
+        // 1 マス 1 コンテンツ + 矢印は升中心に長めに描く方針(ユーザー指示
+        // 2026-05-20)。線は升中心を中点として両側に half_len 伸ばし、矢じりが
+        // 升縁手前に着地する。隣接升を貫かないため重なりは構造的に発生しない。
+        const halfLen = CP * 0.28
+        const sx = cx - ux * halfLen
+        const sy = cy - uy * halfLen
+        const ex = cx + ux * halfLen
+        const ey = cy + uy * halfLen
         return (
           <line
             key={i}

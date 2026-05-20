@@ -25,7 +25,7 @@ describe('useSlateState — initial state (03 §11)', () => {
     expect(result.current.cursor).toEqual({ col: 4, row: 4 })
     expect(result.current.mode).toBe('NORMAL')
     expect(result.current.layers[0].name).toBe('main')
-    expect(result.current.zoom).toBe(1)
+    expect(result.current.zoom).toBeCloseTo(1.15)
     expect(result.current.message).toBe('press ? for help')
   })
 
@@ -115,10 +115,10 @@ describe('useSlateState — M2 system shortcuts', () => {
   it('+ / - / = adjust zoom within [0.6, 1.6]', () => {
     const { result } = renderHook(() => useSlateState())
     press({ key: '+' })
-    expect(result.current.zoom).toBeCloseTo(1.15)
+    expect(result.current.zoom).toBeCloseTo(1.3)
     press({ key: '-' })
     press({ key: '-' })
-    expect(result.current.zoom).toBeCloseTo(0.85)
+    expect(result.current.zoom).toBeCloseTo(1)
     press({ key: '=' })
     expect(result.current.zoom).toBe(1)
   })

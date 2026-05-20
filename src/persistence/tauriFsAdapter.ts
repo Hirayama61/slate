@@ -1,6 +1,7 @@
 import {
   BaseDirectory,
   exists,
+  mkdir,
   readTextFile,
   writeTextFile,
 } from '@tauri-apps/plugin-fs'
@@ -101,7 +102,12 @@ export function createTauriFsAdapter(): PersistenceAdapter {
           baseDir: BaseDirectory.AppData,
         })
         return parse(raw)
-      } catch {
+      } catch (e) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('slate:persist-error', {
+            detail: `load: ${e}`,
+          }))
+        }
         return null
       }
     },
@@ -111,13 +117,28 @@ export function createTauriFsAdapter(): PersistenceAdapter {
         activeIdx: state.activeIdx,
         zoom: state.zoom,
       }
+      let mkdirError: unknown = null
       try {
+        // plugin-fs は親ディレクトリを自動生成しない。初回起動では AppData
+        // 配下の identifier ディレクトリが未作成で writeTextFile が黙って
+        // 失敗するため recursive mkdir を入れる。'.' を渡すのは plugin-fs
+        // が空文字パスを拒否するため。
+        try {
+          await mkdir('.', { baseDir: BaseDirectory.AppData, recursive: true })
+        } catch (e) {
+          mkdirError = e
+        }
         await writeTextFile(docKey, JSON.stringify(payload), {
           baseDir: BaseDirectory.AppData,
         })
-      } catch {
-        // 原子的書換は将来タスク(docs/04 §9 永続化堅牢化)。現状は単純 write、
-        // 破損時は parse 側の検証で null→既定フォールバックが効く。
+      } catch (e) {
+        // production でも devtools 無しで原因が見えるよう CustomEvent で
+        // 上位(useSlateState)に通知し、ステータスバーへ表示する。
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('slate:persist-error', {
+            detail: `save: ${e}${mkdirError ? ` (mkdir: ${mkdirError})` : ''}`,
+          }))
+        }
       }
     },
   }

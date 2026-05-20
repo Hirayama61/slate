@@ -93,6 +93,9 @@ describe('M6 — export overlay (:export / :mermaid / :e)', () => {
   })
 
   it('export source matches exportMermaid (03 §10) for populated layer', () => {
+    // 1 マス 1 コンテンツの新仕様(2026-05-20)では sticky と arrow を同一升に
+    // 共存できないため、sticky を 4,4(5五)に、arrow を隣升 5,4(4五)に置く構成で
+    // 「sticky テキスト + 矢印エッジ」両方の mermaid 出力を検証する。
     const { container } = render(<App />)
     press({ key: 'i' })
     const editor = container.querySelector(
@@ -104,8 +107,9 @@ describe('M6 — export overlay (:export / :mermaid / :e)', () => {
     act(() => {
       fireEvent.keyDown(editor, { key: 'Escape' })
     })
-    press({ key: 'z' })
     press({ key: 'l' })
+    press({ key: 'z' })
+    press({ key: 'h' })
 
     runCmd(container, 'export')
     const ta = container.querySelector(
@@ -114,13 +118,13 @@ describe('M6 — export overlay (:export / :mermaid / :e)', () => {
     const expected = exportMermaid(
       {
         cells: { '4,4': { text: 'root note' } },
-        arrows: [{ fromCol: 4, fromRow: 4, dir: 'l' }],
+        arrows: [{ fromCol: 5, fromRow: 4, dir: 'h' }],
       },
       { direction: 'TD' },
     )
     expect(ta.value).toBe(expected)
     expect(ta.value).toBe(
-      'flowchart TD\n    n55["root note"]\n    n45["4五"]\n    n55 --> n45',
+      'flowchart TD\n    n55["root note"]\n    n45["4五"]\n    n45 --> n55',
     )
   })
 

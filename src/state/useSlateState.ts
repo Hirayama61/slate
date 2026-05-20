@@ -17,6 +17,7 @@ import {
 } from '../persistence'
 import { freshLayer } from './freshLayer'
 import { createKeyHandler } from './keydispatch'
+import { ZOOM_STEP } from './types'
 import type { AppState, Layer } from './types'
 
 // 永続化は app.jsx に無い新規機能(03 §11 永続化 / docs/04 §9 /
@@ -24,9 +25,12 @@ import type { AppState, Layer } from './types'
 // (async only)に対応するため adapter.load は Promise を返す。
 // 既定 adapter は createDefaultAdapter が `__TAURI_INTERNALS__` を
 // runtime 検出し Tauri/Web を切替。テストは fakeAdapter を引数注入。
-export function useSlateState(
-  adapter: PersistenceAdapter = createDefaultAdapter(),
-) {
+export function useSlateState(adapterArg?: PersistenceAdapter) {
+  // デフォルト引数式 `= createDefaultAdapter()` は毎レンダー評価されて毎回新
+  // インスタンスを返す → useEffect([adapter]) が毎レンダー再走 → mutation
+  // 直後に load が再実行されて変更が永続値で巻き戻る不具合(2026-05-21)に
+  // つながったため、useState の遅延初期化で 1 回だけ生成する。
+  const [adapter] = useState(() => adapterArg ?? createDefaultAdapter())
   const [layers, setLayers] = useState<Layer[]>(() => [freshLayer('main')])
   const [activeIdx, setActiveIdx] = useState(0)
   const [cursor, setCursor] = useState({ col: 4, row: 4 })
@@ -46,7 +50,9 @@ export function useSlateState(
 
   const [showHelp, setShowHelp] = useState(false)
   const [showExport, setShowExport] = useState(false)
-  const [zoom, setZoom] = useState(1)
+  // 既定 zoom = 1 + ZOOM_STEP(2026-05-21 ユーザー指示)。初回起動の見やすさ
+  // 優先。永続化済みの zoom は restore で上書きされるためユーザー設定は維持。
+  const [zoom, setZoom] = useState(1 + ZOOM_STEP)
   const [message, setMessage] = useState('press ? for help')
 
   // 復元完了まで auto-save を抑止する。さもないと初期描画の既定値が
@@ -138,13 +144,18 @@ export function useSlateState(
     (commit: boolean) => {
       if (commit) {
         const cur = stateRef.current
-        const k = cellKey(cur.cursor.col, cur.cursor.row)
+        const { col, row } = cur.cursor
+        const k = cellKey(col, row)
         const text = cur.editBuffer
         updateActiveLayer((L) => {
           if (text.trim() === '') {
             delete L.cells[k]
           } else {
             L.cells[k] = { text }
+            // 1 マス 1 コンテンツ原則: sticky 確定時、同 cell の from-arrow は除去。
+            L.arrows = L.arrows.filter(
+              (a) => !(a.fromCol === col && a.fromRow === row),
+            )
           }
         })
       }
@@ -154,28 +165,31 @@ export function useSlateState(
     [updateActiveLayer],
   )
 
+  // 1 マス 1 コンテンツ原則のもとでは x / dd ともに「現升の中身を消す」操作。
+  // SSOT 03 §3 の x=sticky 削除 / dd=sticky+全 outgoing arrows 削除 は同じ意味に
+  // 収斂する(cell は最大 1 コンテンツしか持たないため)。キーストローク互換性
+  // のため両キー残す。
   const deleteSticky = useCallback(() => {
-    updateActiveLayer((L) => {
-      const k = cellKey(
-        stateRef.current.cursor.col,
-        stateRef.current.cursor.row,
-      )
-      delete L.cells[k]
-    })
-    flashMsg('sticky deleted')
-  }, [updateActiveLayer, flashMsg])
-
-  const deleteCell = useCallback(() => {
+    let what: 'sticky' | 'arrow' | null = null
     updateActiveLayer((L) => {
       const { col, row } = stateRef.current.cursor
       const k = cellKey(col, row)
-      delete L.cells[k]
-      L.arrows = L.arrows.filter(
-        (a) => !(a.fromCol === col && a.fromRow === row),
-      )
+      if (L.cells[k]) {
+        delete L.cells[k]
+        what = 'sticky'
+      } else if (L.arrows.some((a) => a.fromCol === col && a.fromRow === row)) {
+        L.arrows = L.arrows.filter(
+          (a) => !(a.fromCol === col && a.fromRow === row),
+        )
+        what = 'arrow'
+      }
     })
-    flashMsg('cell cleared')
+    if (what === 'sticky') flashMsg('sticky deleted')
+    else if (what === 'arrow') flashMsg('arrow deleted')
+    else flashMsg('cell empty')
   }, [updateActiveLayer, flashMsg])
+
+  const deleteCell = deleteSticky
 
   const yank = useCallback(() => {
     const cur = stateRef.current
@@ -196,31 +210,53 @@ export function useSlateState(
       return
     }
     updateActiveLayer((L) => {
-      const k = cellKey(cur.cursor.col, cur.cursor.row)
+      const { col, row } = cur.cursor
+      const k = cellKey(col, row)
       L.cells[k] = { text: cur.clipboard!.text }
+      // 1 マス 1 コンテンツ原則: paste 先に矢印があれば除去。
+      L.arrows = L.arrows.filter(
+        (a) => !(a.fromCol === col && a.fromRow === row),
+      )
     })
     flashMsg('pasted')
   }, [updateActiveLayer, flashMsg])
 
-  const toggleArrow = useCallback(
+  // 仕様(ユーザー指示 2026-05-20):
+  //   - 1 マス 1 コンテンツ(sticky か arrow の片方のみ・arrow は 1 升 1 本)
+  //   - 入力後にカーソルを矢印方向へ 1 マス進める
+  //   - 配置先升に既に同方向矢印があれば「矢印そのまま + カーソル移動のみ」
+  //   - 現升に sticky があるときは sticky を保護し、隣升(配置先)に矢印を置く
+  //     (配置先の既存 sticky は上書き)
+  //   - 盤外を指す入力はリジェクト(矢印もカーソルも動かさない)
+  const placeArrow = useCallback(
     (dir: Dir) => {
       const cur = stateRef.current
       const { col, row } = cur.cursor
       const d = DIR[dir]
-      if (!inBounds(col + d.dc, row + d.dr)) {
+      const nc = col + d.dc
+      const nr = row + d.dr
+      if (!inBounds(nc, nr)) {
         flashMsg('out of bounds')
         return
       }
-      updateActiveLayer((L) => {
-        const i = L.arrows.findIndex(
-          (a) => a.fromCol === col && a.fromRow === row && a.dir === dir,
-        )
-        if (i >= 0) {
-          L.arrows.splice(i, 1)
-        } else {
-          L.arrows.push({ fromCol: col, fromRow: row, dir })
-        }
-      })
+      const layer = cur.layers[cur.activeIdx]
+      const sourceHasSticky = !!layer.cells[cellKey(col, row)]
+      const tc = sourceHasSticky ? nc : col
+      const tr = sourceHasSticky ? nr : row
+      const existingAtTarget = layer.arrows.find(
+        (a) => a.fromCol === tc && a.fromRow === tr,
+      )
+      if (!existingAtTarget || existingAtTarget.dir !== dir) {
+        updateActiveLayer((L) => {
+          const tk = cellKey(tc, tr)
+          delete L.cells[tk]
+          L.arrows = L.arrows.filter(
+            (a) => !(a.fromCol === tc && a.fromRow === tr),
+          )
+          L.arrows.push({ fromCol: tc, fromRow: tr, dir })
+        })
+      }
+      setCursor({ col: nc, row: nr })
     },
     [updateActiveLayer, flashMsg],
   )
@@ -410,7 +446,7 @@ export function useSlateState(
           paste()
           break
         case 'ARROW':
-          toggleArrow(cmd.dir)
+          placeArrow(cmd.dir)
           break
         case 'UNDO':
           doUndo()
@@ -441,7 +477,7 @@ export function useSlateState(
       deleteCell,
       yank,
       paste,
-      toggleArrow,
+      placeArrow,
       doUndo,
       searchStep,
     ],
@@ -526,6 +562,17 @@ export function useSlateState(
     const save = saveRef.current
     return () => save.flush()
   }, [])
+
+  // production では devtools が無効なため、Tauri FS の load/save 失敗を
+  // ステータスバーに出して原因追跡できるようにする(diagnostic)。
+  useEffect(() => {
+    function onErr(e: Event) {
+      const detail = (e as CustomEvent<string>).detail
+      flashMsg(`persist: ${detail}`.slice(0, 120))
+    }
+    window.addEventListener('slate:persist-error', onErr)
+    return () => window.removeEventListener('slate:persist-error', onErr)
+  }, [flashMsg])
 
   const submitCmd = useCallback(() => {
     const cur = stateRef.current

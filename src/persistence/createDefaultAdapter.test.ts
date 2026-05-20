@@ -3,10 +3,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createDefaultAdapter } from './index'
 import { DEFAULT_DOC_KEY } from './localStorageAdapter'
 
-const TAURI_GLOBAL = '__TAURI_INTERNALS__' as const
-
+// 検出は isTauri() + 内部 globals(__TAURI_INTERNALS__ / __TAURI__) の
+// 多重判定。Tauri 2 のバージョンによって window.isTauri が未注入のケースに
+// 備えるため。テスト側はどれか一つを立てて Tauri 環境を疑似する。
 afterEach(() => {
-  delete (window as unknown as Record<string, unknown>)[TAURI_GLOBAL]
+  const w = window as unknown as Record<string, unknown>
+  delete w.isTauri
+  delete w.__TAURI_INTERNALS__
+  delete w.__TAURI__
 })
 
 describe('createDefaultAdapter — runtime environment switch', () => {
@@ -24,8 +28,14 @@ describe('createDefaultAdapter — runtime environment switch', () => {
     expect(restored?.layers[0].name).toBe('main')
   })
 
-  it('returns the tauri-fs adapter when __TAURI_INTERNALS__ is present', async () => {
-    ;(window as unknown as Record<string, unknown>)[TAURI_GLOBAL] = {}
+  it('returns the tauri-fs adapter when window.isTauri is truthy', async () => {
+    ;(window as unknown as Record<string, unknown>).isTauri = true
+    const a = createDefaultAdapter()
+    expect(await a.load()).toBeNull()
+  })
+
+  it('returns the tauri-fs adapter when only __TAURI_INTERNALS__ is set', async () => {
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
     const a = createDefaultAdapter()
     expect(await a.load()).toBeNull()
   })

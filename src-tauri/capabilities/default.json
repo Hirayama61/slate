@@ -7,12 +7,21 @@
   ],
   "permissions": [
     "core:default",
+    "window-state:default",
     {
       "identifier": "fs:allow-write-text-file",
       "allow": [{ "path": "$APPDATA/.slate.json" }]
     },
     {
       "identifier": "fs:allow-read-text-file",
+      "allow": [{ "path": "$APPDATA/.slate.json" }]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [{ "path": "$APPDATA" }, { "path": "$APPDATA/" }]
+    },
+    {
+      "identifier": "fs:allow-exists",
       "allow": [{ "path": "$APPDATA/.slate.json" }]
     }
   ]

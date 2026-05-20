@@ -12,24 +12,26 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-body {
-  display: flex; align-items: center; justify-content: center;
-}
+/* なぜ本番では body 中央寄せ・.win 固定 1280×780 を解除しているか:
+   README L74「Full window: 1280 × 780px (resizable in production; the
+   prototype is fixed for visual fidelity)」。プロトタイプ styles.css の
+   body flex-center と .win の固定寸法+外周クロム(border-radius/box-shadow
+   /border)は、ブラウザで 1280×780 の "window in a window" を見せるための
+   デザインフィクスチャ。Tauri ネイティブ枠/ブラウザ枠が本物のクロムを
+   提供する本番では、`.win` はビューポート全体を占めるべき(02 §1 1280×780
+   の数値は最小デフォルトサイズとして tauri.conf.json で表現済)。NFR-2 の
+   トークン/色/タイポ/間隔の逐語性は維持。 */
+body { display: block; }
 
-#root { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+#root { width: 100%; height: 100%; }
 
 /* ─── macOS window chrome ──────────────────────────────────── */
 .win {
-  width: 1280px; height: 780px;
-  border-radius: 12px;
+  width: 100%; height: 100%;
   background: var(--bg0);
-  box-shadow:
-    0 0 0 1px rgba(255,255,255,0.06),
-    0 30px 80px rgba(0,0,0,0.6),
-    0 8px 24px rgba(0,0,0,0.4);
   overflow: hidden;
   display: flex; flex-direction: column;
-  border: 1px solid #000;
+  zoom: var(--ui-scale, 1);
 }
 .titlebar {
   height: 32px; flex-shrink: 0;
@@ -202,6 +204,7 @@ body {
   word-break: break-word;
   overflow: hidden;
   box-shadow: 0 1px 0 rgba(0,0,0,0.4);
+  z-index: 5;
 }
 .sticky.tag-a { border-left-color: var(--aqua); }
 .cell.cursor .sticky { box-shadow: 0 0 0 1px rgba(169,182,101,0.4); }
@@ -290,6 +293,8 @@ body {
   padding: 12px 14px;
   font-size: 10.5px;
   color: var(--fg2);
+  overflow-y: auto;
+  min-height: 0;
   line-height: 1.7;
   overflow-y: auto;
 }

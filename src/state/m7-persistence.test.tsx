@@ -72,7 +72,7 @@ describe('M7 — restore on init', () => {
     expect(result.current.layers[0].name).toBe('main')
     expect(result.current.layers[0].cells).toEqual({})
     expect(result.current.activeIdx).toBe(0)
-    expect(result.current.zoom).toBe(1)
+    expect(result.current.zoom).toBeCloseTo(1.15)
   })
 
   it('corrupt localStorage falls back to default (via real adapter)', async () => {
@@ -108,7 +108,7 @@ describe('M7 — debounced auto-save (~300ms)', () => {
     expect(adapter.save).toHaveBeenCalledTimes(1)
     expect(store.value).toMatchObject({
       activeIdx: 0,
-      zoom: 1,
+      zoom: 1.15,
     })
     expect(store.value!.layers[0].cells['4,4']).toEqual({ text: 'hello' })
     expect(Object.keys(store.value as object).sort()).toEqual([
@@ -146,13 +146,13 @@ describe('M7 — debounced auto-save (~300ms)', () => {
     act(() => {
       vi.advanceTimersByTime(300)
     })
-    expect(store.value!.zoom).toBeCloseTo(1.3)
+    expect(store.value!.zoom).toBeCloseTo(1.45)
     void first
 
     cleanup()
     const second = renderHook(() => useSlateState(adapter))
     await flushRestore()
-    expect(second.result.current.zoom).toBeCloseTo(1.3)
+    expect(second.result.current.zoom).toBeCloseTo(1.45)
   })
 
   it('arrow + layer ops round-trip through persistence', async () => {
