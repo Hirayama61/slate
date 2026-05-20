@@ -16,11 +16,11 @@ beforeEach(() => {
 })
 
 describe('createLocalStorageAdapter — round trip', () => {
-  it('save then load returns equivalent persisted state', () => {
+  it('save then load returns equivalent persisted state', async () => {
     const a = createLocalStorageAdapter()
     const state = { layers: [layer('L1', 'hi')], activeIdx: 0, zoom: 1.3 }
     a.save(state)
-    expect(a.load()).toEqual(state)
+    expect(await a.load()).toEqual(state)
   })
 
   it('persists only layers/activeIdx/zoom', () => {
@@ -39,40 +39,40 @@ describe('createLocalStorageAdapter — round trip', () => {
     expect(Object.keys(raw).sort()).toEqual(['activeIdx', 'layers', 'zoom'])
   })
 
-  it('uses a custom docKey when provided (multi-doc ready)', () => {
+  it('uses a custom docKey when provided (multi-doc ready)', async () => {
     const a = createLocalStorageAdapter()
     const state = { layers: [layer('L1', 'a')], activeIdx: 0, zoom: 1 }
     a.save(state, 'slate:doc:other')
-    expect(a.load()).toBeNull()
-    expect(a.load('slate:doc:other')).toEqual(state)
+    expect(await a.load()).toBeNull()
+    expect(await a.load('slate:doc:other')).toEqual(state)
   })
 })
 
 describe('createLocalStorageAdapter — corrupt / out-of-range fallback', () => {
-  it('returns null for absent key', () => {
-    expect(createLocalStorageAdapter().load()).toBeNull()
+  it('returns null for absent key', async () => {
+    expect(await createLocalStorageAdapter().load()).toBeNull()
   })
 
-  it('returns null for invalid JSON', () => {
+  it('returns null for invalid JSON', async () => {
     window.localStorage.setItem(DEFAULT_DOC_KEY, '{ not json')
-    expect(createLocalStorageAdapter().load()).toBeNull()
+    expect(await createLocalStorageAdapter().load()).toBeNull()
   })
 
-  it('returns null for empty / non-array layers', () => {
+  it('returns null for empty / non-array layers', async () => {
     const a = createLocalStorageAdapter()
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
       JSON.stringify({ layers: [], activeIdx: 0, zoom: 1 }),
     )
-    expect(a.load()).toBeNull()
+    expect(await a.load()).toBeNull()
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
       JSON.stringify({ layers: 'x', activeIdx: 0, zoom: 1 }),
     )
-    expect(a.load()).toBeNull()
+    expect(await a.load()).toBeNull()
   })
 
-  it('returns null for structurally invalid layer/cell/arrow', () => {
+  it('returns null for structurally invalid layer/cell/arrow', async () => {
     const a = createLocalStorageAdapter()
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
@@ -82,7 +82,7 @@ describe('createLocalStorageAdapter — corrupt / out-of-range fallback', () => 
         zoom: 1,
       }),
     )
-    expect(a.load()).toBeNull()
+    expect(await a.load()).toBeNull()
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
       JSON.stringify({
@@ -98,16 +98,16 @@ describe('createLocalStorageAdapter — corrupt / out-of-range fallback', () => 
         zoom: 1,
       }),
     )
-    expect(a.load()).toBeNull()
+    expect(await a.load()).toBeNull()
   })
 
-  it('clamps out-of-range activeIdx to 0 and zoom into [0.6,1.6]', () => {
+  it('clamps out-of-range activeIdx to 0 and zoom into [0.6,1.6]', async () => {
     const a = createLocalStorageAdapter()
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
       JSON.stringify({ layers: [layer('L', 'a')], activeIdx: 9, zoom: 99 }),
     )
-    expect(a.load()).toEqual({
+    expect(await a.load()).toEqual({
       layers: [layer('L', 'a')],
       activeIdx: 0,
       zoom: 1.6,
@@ -116,7 +116,7 @@ describe('createLocalStorageAdapter — corrupt / out-of-range fallback', () => 
       DEFAULT_DOC_KEY,
       JSON.stringify({ layers: [layer('L', 'a')], activeIdx: -1, zoom: 0.1 }),
     )
-    expect(a.load()?.zoom).toBe(0.6)
+    expect((await a.load())?.zoom).toBe(0.6)
     window.localStorage.setItem(
       DEFAULT_DOC_KEY,
       JSON.stringify({
@@ -125,7 +125,7 @@ describe('createLocalStorageAdapter — corrupt / out-of-range fallback', () => 
         zoom: 'big',
       }),
     )
-    expect(a.load()?.zoom).toBe(1)
+    expect((await a.load())?.zoom).toBe(1)
   })
 
   it('save swallows quota / write errors (best-effort)', () => {

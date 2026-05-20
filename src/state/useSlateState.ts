@@ -12,7 +12,7 @@ import { cloneLayers, popRedo, popUndo, pushHistory as pushHist } from '../histo
 import type { Command, Dir } from '../key-engine/types'
 import {
   type PersistenceAdapter,
-  createLocalStorageAdapter,
+  createDefaultAdapter,
   debounce,
 } from '../persistence'
 import { freshLayer } from './freshLayer'
@@ -20,18 +20,15 @@ import { createKeyHandler } from './keydispatch'
 import type { AppState, Layer } from './types'
 
 // 永続化は app.jsx に無い新規機能(03 §11 永続化 / docs/04 §9 /
-// README L411-413 `{layers,activeIdx}` + L256 zoom)。adapter を差し替え
-// 可能にし、M8 で Tauri FS `.slate.json` 実装へ置換できる(既定は Web の
-// localStorage)。テストからの注入用に引数化。
+// README L411-413 `{layers,activeIdx}` + L256 zoom)。M8 で plugin-fs
+// (async only)に対応するため adapter.load は Promise を返す。
+// 既定 adapter は createDefaultAdapter が `__TAURI_INTERNALS__` を
+// runtime 検出し Tauri/Web を切替。テストは fakeAdapter を引数注入。
 export function useSlateState(
-  adapter: PersistenceAdapter = createLocalStorageAdapter(),
+  adapter: PersistenceAdapter = createDefaultAdapter(),
 ) {
-  const restored = useRef(adapter.load()).current
-
-  const [layers, setLayers] = useState<Layer[]>(
-    () => restored?.layers ?? [freshLayer('main')],
-  )
-  const [activeIdx, setActiveIdx] = useState(restored?.activeIdx ?? 0)
+  const [layers, setLayers] = useState<Layer[]>(() => [freshLayer('main')])
+  const [activeIdx, setActiveIdx] = useState(0)
   const [cursor, setCursor] = useState({ col: 4, row: 4 })
   const [mode, setMode] = useState<AppState['mode']>('NORMAL')
   const [editBuffer, setEditBuffer] = useState('')
@@ -49,8 +46,12 @@ export function useSlateState(
 
   const [showHelp, setShowHelp] = useState(false)
   const [showExport, setShowExport] = useState(false)
-  const [zoom, setZoom] = useState(restored?.zoom ?? 1)
+  const [zoom, setZoom] = useState(1)
   const [message, setMessage] = useState('press ? for help')
+
+  // 復元完了まで auto-save を抑止する。さもないと初期描画の既定値が
+  // load より先に書き戻され、まだ読めていない永続データを上書きする。
+  const restoredRef = useRef(false)
 
   const stateRef = useRef<AppState>(null as unknown as AppState)
   stateRef.current = {
@@ -495,12 +496,30 @@ export function useSlateState(
     flashMsg,
   ])
 
+  useEffect(() => {
+    let cancelled = false
+    void adapter.load().then((restored) => {
+      if (cancelled || !restored) {
+        restoredRef.current = true
+        return
+      }
+      setLayers(restored.layers)
+      setActiveIdx(restored.activeIdx)
+      setZoom(restored.zoom)
+      restoredRef.current = true
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [adapter])
+
   // 全 mutation 後 debounce ~300ms で自動保存(03 §11 / docs/04 §9)。
   // 永続対象は layers/activeIdx/zoom のみ。debounce タイマを render 跨ぎで
   // 維持するため ref で保持。effect cleanup で flush すると mutation 毎に
   // 即時保存されデバウンスが無効化されるため、flush は unmount 時のみ。
   const saveRef = useRef(debounce(adapter.save.bind(adapter), 300))
   useEffect(() => {
+    if (!restoredRef.current) return
     saveRef.current({ layers, activeIdx, zoom })
   }, [layers, activeIdx, zoom])
   useEffect(() => {
@@ -519,6 +538,55 @@ export function useSlateState(
   const cancelCmd = useCallback(() => {
     setMode('NORMAL')
     setCmdValue('')
+  }, [])
+
+  // dev/screenshot hook(03 §12)。production では import.meta.env.DEV が
+  // false に静的置換され、本体は dead code として tree-shake で除去される。
+  // 名前と引数は app.jsx L351-381 の逐語仕様(README L523-537)。
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const w = window as unknown as Record<string, unknown>
+    w.__demoLoad = (cells: Record<string, { text: string }>, arrows: Layer['arrows']) => {
+      const cur = stateRef.current
+      const next = cloneLayers(cur.layers)
+      next[cur.activeIdx].cells = cells || {}
+      next[cur.activeIdx].arrows = arrows || []
+      setLayers(next)
+    }
+    w.__setCursor = (col: number, row: number) => setCursor({ col, row })
+    w.__setMode = (m: AppState['mode']) => setMode(m)
+    w.__setEditBuffer = (t: string) => setEditBuffer(t)
+    w.__setZoom = (z: number) => setZoom(z)
+    w.__setShowHelp = (v: unknown) => setShowHelp(!!v)
+    w.__setShowExport = (v: unknown) => setShowExport(!!v)
+    w.__resetAll = () => {
+      setLayers([freshLayer('main')])
+      setActiveIdx(0)
+      setCursor({ col: 4, row: 4 })
+      setMode('NORMAL')
+      setEditBuffer('')
+      setZoom(1)
+      setShowHelp(false)
+      setShowExport(false)
+      setPendingBuf('')
+      setCmdValue('')
+      setSearchMatches([])
+      setSearchIdx(-1)
+      setSearchQuery('')
+      setUndoStack([])
+      setRedoStack([])
+      setMessage('')
+    }
+    return () => {
+      delete w.__demoLoad
+      delete w.__setCursor
+      delete w.__setMode
+      delete w.__setEditBuffer
+      delete w.__setZoom
+      delete w.__setShowHelp
+      delete w.__setShowExport
+      delete w.__resetAll
+    }
   }, [])
 
   return {

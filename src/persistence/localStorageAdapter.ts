@@ -86,7 +86,7 @@ function parse(raw: string): PersistedState | null {
 
 export function createLocalStorageAdapter(): PersistenceAdapter {
   return {
-    load(docKey = DEFAULT_DOC_KEY) {
+    async load(docKey = DEFAULT_DOC_KEY) {
       let raw: string | null
       try {
         raw = window.localStorage.getItem(docKey)

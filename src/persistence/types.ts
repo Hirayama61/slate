@@ -9,11 +9,12 @@ export interface PersistedState {
   zoom: number
 }
 
-// 永続化アダプタの抽象 I/F。Web 段階は localStorage 実装(既定)。
-// M8 で Tauri FS `.slate.json` 実装に差し替え可能。docKey を引数化し
-// 将来のマルチドキュメント(docs/04 §9)を阻害しない。
+// 永続化アダプタの抽象 I/F。Web は localStorage、Tauri は plugin-fs。
+// plugin-fs は async only(@tauri-apps/plugin-fs)のため I/F は Promise を返す。
+// docKey を引数化し将来のマルチドキュメント(docs/04 §9)を阻害しない。
 export interface PersistenceAdapter {
-  load(docKey?: string): PersistedState | null
+  load(docKey?: string): Promise<PersistedState | null>
   // 全 mutation 後に debounce ~300ms で呼ぶ(03 §11 / docs/04 §9)。
-  save(state: PersistedState, docKey?: string): void
+  // 戻り値は fire-and-forget。書き込みエラーはアダプタ内部で黙殺する。
+  save(state: PersistedState, docKey?: string): void | Promise<void>
 }

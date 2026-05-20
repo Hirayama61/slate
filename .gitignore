@@ -13,6 +13,9 @@ dist-ssr
 coverage
 *.local
 
+src-tauri/target/
+src-tauri/gen/schemas/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
